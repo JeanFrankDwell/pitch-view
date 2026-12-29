@@ -171,7 +171,7 @@ if (process.argv.includes('--once')) {
           res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
           return res.end(
             JSON.stringify({
-              version: '7.1',
+              version: '7.2',
               independentBusy: world.status().busy,
               source: usable(feed, Date.now()) && !failures.schedule ? feed.source : null,
               working,

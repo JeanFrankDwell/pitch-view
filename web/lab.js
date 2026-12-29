@@ -845,7 +845,8 @@ function sourceOverview(s) {
       : '') +
     (s.good ? '采集于 ' + timeCN(s.oddsAt) : s.working ? '正在同步' : '暂停新增模拟组合') +
     '</small></div>'
-  const link = '<button class="refresh" id="worldOpen">ESPN 独立预测与复盘 ›</button>'
+  const link =
+    '<button class="refresh" id="worldOpen">ESPN 独立预测与复盘 ›</button> <button class="refresh" id="simOpen">独立盈亏日历 ›</button>'
   return (
     title +
     link +
@@ -873,7 +874,7 @@ function sourceChecks(s) {
     }),
   )
   return (
-    '<h3>7.1 数据源状态</h3><p class="muted">按接口分别切换，表中显示最近一次请求。冷却结束后在下一次同步时重试。备用源须由服务端配置。</p>' +
+    '<h3>7.2 数据源状态</h3><p class="muted">按接口分别切换，表中显示最近一次请求。冷却结束后在下一次同步时重试。备用源须由服务端配置。</p>' +
     tabulate(['来源', '接口', '最近结果', '检查时间', '暂停至'], rows) +
     (s.reference
       ? '<p>ESPN 独立模式 · 成功读取 ' +
@@ -1001,6 +1002,7 @@ function worldPanel(state, compact = false) {
         z.totals.map((_, i) => goalLabel(i)),
         [z.totals.map(pct)],
       ) +
+      simExplain(z) +
       '<p>使用信息　' +
       [
         z.standings ? '赛季积分' : '',
@@ -1089,4 +1091,190 @@ function worldHistory(r) {
 function openWorld(e) {
   selectedWorld = e.target.dataset.world || ''
   showMode(14)
+}
+let simDate = today()
+function simExplain(z) {
+  if (!z?.prior || !z.means) return '<p>球队资料不足，本场胜平负仅采用参考赔率去水后的概率。</p>'
+  const k = topIndex(z.p)
+  const change = 100 * (z.p[k] - z.prior[k])
+  return (
+    '<p>泊松模型预计主队和客队分别进 ' +
+    z.means.map((x) => x.toFixed(2)).join('、') +
+    ' 球。' +
+    (z.market
+      ? labels[k] +
+        '从 ' +
+        pct(z.prior[k]) +
+        ' 调整到 ' +
+        pct(z.p[k]) +
+        '，参考赔率带来的变化为 ' +
+        (change > 0 ? '+' : '') +
+        change.toFixed(1) +
+        ' 个百分点。'
+      : '本场未使用赔率调整。') +
+    '</p>'
+  )
+}
+function simCard(t, reason) {
+  if (!t)
+    return (
+      '<div class="box">' +
+      esc(reason?.reason || '当天暂无独立模拟记录。') +
+      (reason ? ' · 最后检查 ' + timeCN(reason.at) : '') +
+      '</div>'
+    )
+  const result = t.void
+    ? '场次无效 · 退回投入'
+    : t.net == null
+      ? '待核验'
+      : (t.hit ? '命中' : '未中') + ' · 实际 ' + labels[t.actual] + ' ' + esc(t.ft)
+  const compare =
+    t.net == null || t.void
+      ? ''
+      : ['球队模型', '赔率基准']
+          .map((name, j) => name + '首选' + labels[topIndex(j ? t.market : t.prior)])
+          .join('，') +
+        '。实际结果的原预测概率为 ' +
+        pct(t.p[t.actual]) +
+        '。' +
+        (t.hit
+          ? ''
+          : topIndex(t.market) === t.actual
+            ? '赔率基准命中，综合模型未中。'
+            : topIndex(t.prior) === t.actual
+              ? '球队模型命中，加入赔率后首选改变。'
+              : '两个对照模型也未命中。')
+  return (
+    '<section class="simDetail"><div class="flex"><b>' +
+    esc(t.h) +
+    ' vs ' +
+    esc(t.a) +
+    '</b><span class="end">' +
+    result +
+    '</span></div><p>' +
+    esc(t.league) +
+    ' · ' +
+    esc(t.start) +
+    ' 开球　' +
+    timeCN(t.at) +
+    ' 锁定</p><div class="worldOdds">' +
+    worldChance(t.p) +
+    '</div><p>' +
+    t.count +
+    ' 场达标，选中首选概率最高的一场。' +
+    labels[t.i] +
+    ' · 参考赔率 ' +
+    t.odd.toFixed(2) +
+    ' · 模拟投入 ' +
+    t.stake.toFixed(2) +
+    (t.net == null ? '' : ' · 返还 ' + t.paid.toFixed(2) + ' · 净额 ' + money(t.net)) +
+    '</p>' +
+    simExplain(t) +
+    (compare ? '<p>' + compare + '</p>' : '') +
+    '</section>'
+  )
+}
+function simView(r) {
+  if (!r?.simulation) return '<p>等待独立模拟数据。</p>'
+  const { tickets, decisions } = r.simulation
+  const month = simDate.slice(0, 7),
+    start = new Date(month + '-01T00:00:00Z')
+  const offset = (start.getUTCDay() + 6) % 7,
+    count = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate()
+  const valid = tickets.filter((t) => !t.void),
+    all = totals(valid),
+    m = totals(valid.filter((t) => t.day.startsWith(month)))
+  const map = new Map(tickets.map((t) => [t.day, t]))
+  const grid =
+    [...'一二三四五六日'].map((v) => '<small>周' + v + '</small>').join('') +
+    '<i></i>'.repeat(offset) +
+    Array.from({ length: count }, (_, i) => {
+      const d = month + '-' + String(i + 1).padStart(2, '0'),
+        t = map.get(d)
+      return (
+        '<button data-simday="' +
+        d +
+        '" class="' +
+        (d === simDate ? 'chosen ' : '') +
+        (t && t.net != null ? tone(t.net) : '') +
+        '">' +
+        (i + 1) +
+        (d === today() ? ' 今' : '') +
+        '<b>' +
+        (!t ? '·' : t.void ? '退回' : t.net == null ? '待核验' : money(t.net)) +
+        '</b></button>'
+      )
+    }).join('')
+  const compare = r.comparison?.[0]?.n
+    ? tabulate(
+        ['方法', '同场样本', '命中率', '布里尔分数'],
+        r.comparison.map((x, i) => [
+          ['综合预测', '球队泊松', '赔率基准'][i],
+          x.n,
+          rate(x.hits, x.n),
+          x.brier.toFixed(4),
+        ]),
+      )
+    : '<p>等待三种概率齐全的比赛完赛。</p>'
+  return (
+    '<h3>ESPN 独立模拟 · 虚拟单位</h3><p>每天最多 1 场，每场 2 单位。北京时间按锁定日归档，独立于体彩账本。未核验与退回场次不计入收益率。</p><div class="flex"><button data-simnav="-1" aria-label="上月">‹</button><b>' +
+    month +
+    '</b><button data-simnav="1" aria-label="下月">›</button><button data-simnav="0">今天</button></div>' +
+    metric([
+      ['本月已结投入', m.stake.toFixed(2)],
+      ['本月返还', (m.stake + m.net).toFixed(2)],
+      ['本月净额', money(m.net)],
+      ['待核验', m.pending + ' 场'],
+    ]) +
+    '<div class="simGrid">' +
+    grid +
+    '</div><h3>' +
+    simDate +
+    ' · 当日复盘</h3>' +
+    simCard(
+      map.get(simDate),
+      decisions.find((x) => x.day === simDate),
+    ) +
+    '<details><summary>筛选与记账规则</summary><p>每次同步从距开赛超过 15 分钟、首次预测不足 10 分钟且在本日存档的新场次中筛选。要求双方赛季积分与近期进失球、三项赔率齐全，最高概率至少 45%。首批达标即锁定，不换场、不追补。模拟返还按首次十进制赔率计算，规则未经长期验证。</p></details><h3>累计表现 · ' +
+    all.done +
+    ' 场已核验</h3>' +
+    metric([
+      ['命中率', rate(all.hits, all.done)],
+      ['累计净额', money(all.net)],
+      ['收益率', all.roi == null ? '—' : pct(all.roi)],
+      ['最大回撤', all.draw.toFixed(2)],
+    ]) +
+    (all.points.length >= 2 ? plot(all.points, ['累计净额']) : '') +
+    '<h3>同场模型对照</h3><p class="muted">统计全部具备三种赛前概率的已核验独立比赛，包括未模拟的场次。布里尔分数越低越好。</p>' +
+    compare
+  )
+}
+function navigateSim(e) {
+  const b = e.target.closest('button')
+  if (!b) return
+  if (b.dataset.simday) simDate = b.dataset.simday
+  else if (b.dataset.simnav != null) {
+    const n = Number(b.dataset.simnav)
+    const date = new Date(simDate.slice(0, 7) + '-01T00:00:00Z')
+    date.setUTCMonth(date.getUTCMonth() + n)
+    simDate = n ? date.toISOString().slice(0, 10) : today()
+  } else return
+  reviewPaint()
+}
+function simSummary(r) {
+  if (!r?.simulation) return ''
+  const ticket = r.simulation.tickets.find((t) => t.day === today())
+  const decision = r.simulation.decisions.find((d) => d.day === today())
+  const text = ticket
+    ? esc(ticket.h) +
+      ' vs ' +
+      esc(ticket.a) +
+      ' · ' +
+      labels[ticket.i] +
+      ' · ' +
+      pct(ticket.p[ticket.i]) +
+      ' · ' +
+      (ticket.void ? '已退回' : ticket.net == null ? '待核验' : '净额 ' + money(ticket.net))
+    : esc(decision?.reason || '等待首次筛选')
+  return '<div class="simStrip"><b>ESPN 今日模拟</b>　' + text + '</div>'
 }

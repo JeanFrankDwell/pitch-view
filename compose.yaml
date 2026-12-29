@@ -5,6 +5,7 @@ services:
     environment:
       VIEW_TOKEN: ${VIEW_TOKEN:?Set VIEW_TOKEN in .env}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      INDEPENDENT_SIM: ${INDEPENDENT_SIM:-1}
       FEED_MODE: ${FEED_MODE:-auto}
       FEED_URL: ${FEED_URL:-}
       FEED_TOKEN: ${FEED_TOKEN:-}

@@ -132,7 +132,7 @@ export function assess(feed, now, prior, policy = defaults) {
     added.push({
       ...candidate,
       strategy: i,
-      version: '7.1',
+      version: '7.2',
       source: feed.source,
       policy: { ...policy, floor: floors[i] },
     })

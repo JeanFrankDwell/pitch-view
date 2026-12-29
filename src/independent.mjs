@@ -1,3 +1,4 @@
+import { simulation, compareModels } from './simulation.mjs'
 import { leagueMap } from './context.mjs'
 import { teamNames } from './team-names.mjs'
 import { referenceBoard } from './providers.mjs'
@@ -117,7 +118,17 @@ export function estimate(teams, odds) {
     .sort((a, b) => b.w - a.w)
     .slice(0, 3)
     .map((g) => [g.x + ':' + g.y, g.w])
-  return { p, totals, scores, market, weight, standings, form }
+  return {
+    p,
+    totals,
+    scores,
+    market,
+    weight,
+    standings,
+    form,
+    prior: standings || form ? prior : null,
+    means,
+  }
 }
 export function fixture(e, s, now) {
   if (
@@ -134,6 +145,7 @@ export function fixture(e, s, now) {
   const teams = e.ids.map((id, i) => teamProfile(id, e.records?.[i], checked ? s : null, now))
   return {
     ...e,
+    version: '7.2',
     h: displayTeam(e.ids[0], e.h),
     a: displayTeam(e.ids[1], e.a),
     teams,
@@ -172,11 +184,12 @@ export function verdict(e, summary, now) {
     total: top(e.estimate.totals) === Math.min(x + y, 7),
   }
 }
-export function independentStore(db) {
+export function independentStore(db, enabled = () => true) {
   let cached = null
   db.exec(
     'CREATE TABLE IF NOT EXISTS independent_predictions (event TEXT PRIMARY KEY,kick INTEGER NOT NULL,body TEXT NOT NULL,result TEXT,checked INTEGER DEFAULT 0);CREATE INDEX IF NOT EXISTS independent_pending ON independent_predictions(result,kick)',
   )
+  const sim = simulation(db, enabled)
   const key = (e) => e.league + '-' + e.id + '-' + e.kick
   function save(e, now) {
     if (
@@ -216,6 +229,7 @@ export function independentStore(db) {
       .prepare('SELECT body,result FROM independent_predictions ORDER BY kick DESC')
       .all()
     const counts = { pending: 0, void: 0, n: 0, hit: 0, exact: 0, total: 0, brier: 0 }
+    const experiments = []
     const recent = [],
       waiting = []
     for (const row of rows) {
@@ -241,6 +255,7 @@ export function independentStore(db) {
         continue
       }
       const e = JSON.parse(row.body)
+      experiments.push({ estimate: e.estimate, i: r.i })
       counts.n++
       for (const k of ['hit', 'exact', 'total']) counts[k] += Number(r[k])
       counts.brier += e.estimate.p.reduce((s, v, i) => s + (v - Number(i === r.i)) ** 2, 0)
@@ -258,7 +273,13 @@ export function independentStore(db) {
         })
     }
     if (counts.n) counts.brier /= counts.n
-    return (cached = { ...counts, recent, waiting })
+    return (cached = {
+      ...counts,
+      recent,
+      waiting,
+      simulation: sim.report(),
+      comparison: compareModels(experiments),
+    })
   }
   function first(e) {
     const stored = db.prepare('SELECT body FROM independent_predictions WHERE event=?').get(key(e))
@@ -266,7 +287,11 @@ export function independentStore(db) {
     const { at, estimate: z } = JSON.parse(stored.body)
     return { at, p: z.p, score: z.scores[0][0], goals: top(z.totals) }
   }
-  return { save, pending, grade, report, first }
+  function select(board, now) {
+    sim.select(board, now)
+    cached = null
+  }
+  return { save, pending, grade, report, first, select }
 }
 
 export function independentService(store, request = globalThis.fetch, clock = Date.now) {
@@ -346,6 +371,7 @@ export function independentService(store, request = globalThis.fetch, clock = Da
       }
       await Promise.all(Array.from({ length: 4 }, worker))
       board = { ...raw, events: events.sort((a, b) => a.kick - b.kick) }
+      store.select(board, clock())
       error = !raw.success
     } catch {
       error = true

@@ -73,7 +73,7 @@ export function archive(file = path.join(settings.data, 'pitch.sqlite')) {
       today,
       JSON.stringify({
         ...r,
-        version: '7.1',
+        version: '7.2',
         base: r.scores[0].brier,
         candidate: r.scores[5].brier,
         active: r.enabled ? 0.25 : 0,
@@ -180,7 +180,7 @@ export function archive(file = path.join(settings.data, 'pitch.sqlite')) {
         m.rating = rating.features(m)
         let u = predict(m),
           v = {
-            version: '7.1',
+            version: '7.2',
             models: m.rating.lab?.probs,
             feedAt: feed.at,
             source: feed.source,
@@ -295,7 +295,10 @@ export function archive(file = path.join(settings.data, 'pitch.sqlite')) {
     }
   }
   return {
-    independent: independentStore(db),
+    independent: independentStore(
+      db,
+      () => process.env.INDEPENDENT_SIM !== '0' && (file === ':memory:' || limits(dir).daily > 0),
+    ),
     events,
     skipHistory,
     screening,
