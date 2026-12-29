@@ -1,0 +1,14 @@
+services:
+  pitch:
+    build: .
+    restart: unless-stopped
+    environment:
+      VIEW_TOKEN: ${VIEW_TOKEN:?Set VIEW_TOKEN in .env}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      SYNC_MINUTES: ${SYNC_MINUTES:-5}
+    ports:
+      - "127.0.0.1:${PORT:-4188}:4188"
+    volumes:
+      - pitch-records:/data
+volumes:
+  pitch-records:
