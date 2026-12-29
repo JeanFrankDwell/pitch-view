@@ -843,7 +843,7 @@ function sourceOverview(s) {
     (failed
       ? (failed.source === 'official' ? '体彩' : '授权源') + ' · ' + esc(failed.error) + '　'
       : '') +
-    (s.good ? '采集于 ' + timeCN(s.oddsAt) : s.working ? '正在同步' : '暂停新增模拟组合') +
+    (s.good ? '采集于 ' + timeCN(s.oddsAt) : s.working ? '正在同步' : '暂停新增体彩模拟组合') +
     '</small></div>'
   const link =
     '<button class="refresh" id="worldOpen">ESPN 独立预测与复盘 ›</button> <button class="refresh" id="simOpen">独立盈亏日历 ›</button>'
@@ -874,7 +874,7 @@ function sourceChecks(s) {
     }),
   )
   return (
-    '<h3>7.2 数据源状态</h3><p class="muted">按接口分别切换，表中显示最近一次请求。冷却结束后在下一次同步时重试。备用源须由服务端配置。</p>' +
+    '<h3>7.3 数据源状态</h3><p class="muted">按接口分别切换，表中显示最近一次请求。冷却结束后在下一次同步时重试。备用源须由服务端配置。</p>' +
     tabulate(['来源', '接口', '最近结果', '检查时间', '暂停至'], rows) +
     (s.reference
       ? '<p>ESPN 独立模式 · 成功读取 ' +
@@ -1157,7 +1157,11 @@ function simCard(t, reason) {
     esc(t.start) +
     ' 开球　' +
     timeCN(t.at) +
-    ' 锁定</p><div class="worldOdds">' +
+    ' 锁定' +
+    (t.snapshot
+      ? '　首次存档 ' + timeCN(t.first) + '　模拟采用 ' + timeCN(t.snapshot) + ' 的预测'
+      : '') +
+    '</p><div class="worldOdds">' +
     worldChance(t.p) +
     '</div><p>' +
     t.count +
@@ -1235,7 +1239,7 @@ function simView(r) {
       map.get(simDate),
       decisions.find((x) => x.day === simDate),
     ) +
-    '<details><summary>筛选与记账规则</summary><p>每次同步从距开赛超过 15 分钟、首次预测不足 10 分钟且在本日存档的新场次中筛选。要求双方赛季积分与近期进失球、三项赔率齐全，最高概率至少 45%。首批达标即锁定，不换场、不追补。模拟返还按首次十进制赔率计算，规则未经长期验证。</p></details><h3>累计表现 · ' +
+    '<details><summary>筛选与记账规则</summary><p>每次同步从距开赛超过 15 分钟、本轮数据不足 10 分钟的未开赛场次中筛选。要求双方赛季积分与近期进失球、三项赔率齐全，最高概率至少 45%。首批达标即锁定，不换场、不追补。模拟返还按锁定时十进制赔率计算，规则未经长期验证。</p></details><h3>累计表现 · ' +
     all.done +
     ' 场已核验</h3>' +
     metric([
@@ -1277,4 +1281,162 @@ function simSummary(r) {
       (ticket.void ? '已退回' : ticket.net == null ? '待核验' : '净额 ' + money(ticket.net))
     : esc(decision?.reason || '等待首次筛选')
   return '<div class="simStrip"><b>ESPN 今日模拟</b>　' + text + '</div>'
+}
+let poolFilter = 'all'
+function dynamicHome(r) {
+  const pool = r?.simulation?.pool
+  if (!pool) return '<button class="refresh" id="poolOpen">动态选场与每日复盘 ›</button>'
+  const perf = r.simulation.performance
+  const last = perf.days[0]
+  const pending = pool.rows.filter((x) => x.notes?.length).length
+  const stale = Date.now() - pool.at >= 600000 || pool.day !== today() || !pool.fresh
+  const info = stale
+    ? '等待刷新'
+    : pool.locked
+      ? '今日已锁定'
+      : !pool.active
+        ? '暂停模拟'
+        : '继续观察'
+  return (
+    '<section class="poolHead"><div class="flex"><b>ESPN · 动态选场</b><small>' +
+    timeCN(pool.at).slice(5, 16) +
+    ' · ' +
+    info +
+    '</small><button class="end" id="poolOpen">逐场查看 ›</button></div><div class="poolStats">' +
+    [
+      ['本轮赛事', pool.rows.length],
+      ['条件达标', pool.qualified],
+      ['名单或倾向变化', pending],
+      [last ? last.key.slice(5) + ' 首测命中' : '已核验', last ? last.hits + ' / ' + last.n : 0],
+    ]
+      .map(([label, v]) => '<div><small>' + label + '</small><strong>' + v + '</strong></div>')
+      .join('') +
+    '</div></section>'
+  )
+}
+function poolView(r) {
+  const sim = r?.simulation
+  if (!sim?.performance) return '<p>等待独立预测同步。</p>'
+  const { pool, performance: perf } = sim
+  const table = (rows, label) =>
+    tabulate(
+      [label, '首次命中', '首测资料不全', '同场数', '同场首次', '同场末次', '倾向改变'],
+      rows.map((x) => [
+        esc(x.key),
+        x.hits + ' / ' + x.n,
+        x.missing,
+        x.paired,
+        rate(x.first, x.paired),
+        rate(x.last, x.paired),
+        x.flips,
+      ]),
+    )
+  const recap =
+    '<h3>每日复盘 · 北京时间开球日</h3><p class="muted">有效完赛按首次预测统计。资料不全指首次缺少赛季、近况或赔率任一项。同场仅比较同时有首次和 7.3 末次赛前记录的比赛。</p>' +
+    (perf.days.length
+      ? table(perf.days, '日期') + '<h3>联赛表现</h3>' + table(perf.leagues, '联赛')
+      : '<p>等待首批完赛。已有待核验 ' + r.pending + ' 场。</p>') +
+    '<h3>赛前时点对照</h3><p class="muted">各时点取截止前 10 分钟内最后一次采集，四点齐全且完赛才纳入。布里尔分数越小越好。</p>' +
+    tabulate(
+      ['距离开球', '同场数', '命中率', '布里尔分数'],
+      perf.paired.map((x) => [
+        x.m + ' 分钟',
+        x.n,
+        rate(x.hits, x.n),
+        x.n ? (x.brier / x.n).toFixed(4) : '—',
+      ]),
+    )
+  if (!pool) return recap
+  const stale = Date.now() - pool.at >= 600000 || pool.day !== today() || !pool.fresh
+  const filters = { all: '全部', ready: '达标', skip: '未达标', changed: '名单或倾向变化' }
+  const rows = pool.rows
+    .filter(
+      (x) =>
+        poolFilter === 'all' ||
+        (poolFilter === 'ready'
+          ? !x.reasons.length
+          : poolFilter === 'skip'
+            ? x.reasons.length
+            : x.notes?.length),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.locked) - Number(a.locked) ||
+        a.reasons.length - b.reasons.length ||
+        Math.max(...(b.p || [0])) - Math.max(...(a.p || [0])),
+    )
+  const line = (p) => (p ? labels[topIndex(p)] + ' ' + pct(Math.max(...p)) : '—')
+  const prices = (a) => (a ? a.map((n) => Number(n).toFixed(2)).join(' / ') : '—')
+  const header =
+    '<h3>动态选场 · ' +
+    timeCN(pool.at) +
+    '</h3><p>' +
+    (stale
+      ? '上次记录已过期，等待同步。'
+      : pool.locked
+        ? '今日已经锁定，继续观察其他场次，不追加投入。'
+        : pool.active
+          ? '每次刷新重新评估，首批满足条件时锁定一场。'
+          : '模拟已暂停，继续采集预测。') +
+    '</p><p class="muted">距开球超过 15 分钟、未来 24 小时内，双方需有赛季和近况数据，三项报价齐全且首选概率达到 45%。变化按首次与本轮比较，概率差按本轮首选计算。</p><div class="poolTabs">' +
+    Object.entries(filters)
+      .map(
+        ([k, v]) =>
+          '<button data-pool="' +
+          k +
+          '" aria-pressed="' +
+          (k === poolFilter) +
+          '">' +
+          v +
+          '</button>',
+      )
+      .join('') +
+    '</div>'
+  return (
+    header +
+    (rows.length
+      ? tabulate(
+          [
+            '开球 / 对阵',
+            '首次倾向',
+            '本轮倾向',
+            '概率变化',
+            '胜平负赔率 · 首次 → 本轮',
+            '阵容与方向',
+            '筛选结果',
+          ],
+          rows.map((x) => {
+            const d = x.delta ? x.delta[topIndex(x.p)] * 100 : null
+            const outcome = x.locked
+              ? '已锁定'
+              : x.reasons.length
+                ? x.reasons.map(esc).join(' · ')
+                : !pool.active
+                  ? '模拟暂停'
+                  : pool.locked
+                    ? '达标 · 当日已锁定'
+                    : '达标'
+            return [
+              esc(x.start.slice(5)) +
+                ' · ' +
+                esc(x.league) +
+                '<br><button class="flat picked" data-world="' +
+                Number(x.id) +
+                '">' +
+                esc(x.h) +
+                ' vs ' +
+                esc(x.a) +
+                '</button>',
+              line(x.firstP),
+              line(x.p),
+              d == null ? '—' : (d > 0 ? '+' : '') + d.toFixed(1) + ' 个百分点',
+              prices(x.firstOdds) + '<br>→ ' + prices(x.odds),
+              x.notes?.map(esc).join(' · ') || '—',
+              outcome,
+            ]
+          }),
+        )
+      : '<p>该分类暂无比赛。</p>') +
+    recap
+  )
 }

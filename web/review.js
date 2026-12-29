@@ -163,7 +163,9 @@ function reviewPaint() {
   let { report: r, labels: strategies, books, reviews, versions, snapshots, runs } = reviewData
   let content = '',
     within = (d) => !reviewDays || d >= bj(Date.now() - (reviewDays - 1) * 86400000).slice(0, 10)
-  if (reviewMode === 15) {
+  if (reviewMode === 16) {
+    content = poolView(reviewData.independent)
+  } else if (reviewMode === 15) {
     content = simView(reviewData.independent)
   } else if (reviewMode === 14) {
     content = worldPanel(reviewData.monitor?.independent) + worldHistory(reviewData.independent)
@@ -376,7 +378,7 @@ function reviewPaint() {
         ['历史赛果', r.played],
         ['预测快照', snapshots],
         ['已复盘', reviews.length],
-        ['程序版本', '7.2'],
+        ['程序版本', '7.3'],
       ]) +
       '<h3>验证门槛</h3><p>选择期至少 300 场，验证期至少 200 场。加权组合须比赔率基准降低超过 0.001 的布里尔分数，且对数损失不增加，才会以 25% 的权重影响综合预测。当前' +
       (r.enabled ? '已启用' : '仅作观察') +
@@ -411,7 +413,7 @@ function reviewPaint() {
     ['postNav', 2],
   ])
     $(key).className = reviewMode === k || (k === 4 && reviewMode === 10) ? 'on' : ''
-  $('rev').className = [0, 1, 3, 7, 8, 9, 11, 12, 13, 14, 15].includes(reviewMode) ? 'on' : ''
+  $('rev').className = [0, 1, 3, 7, 8, 9, 11, 12, 13, 14, 15, 16].includes(reviewMode) ? 'on' : ''
   $('reportBody').innerHTML = content
   if (reviewMode === 14 && $('worldPick'))
     $('worldPick').onchange = (e) => {
@@ -455,7 +457,7 @@ function reviewPaint() {
       if (e.key === 'Enter' && !e.isComposing) go.click()
     }
   }
-  $('period').hidden = [3, 4, 6, 7, 11, 12, 13, 14, 15].includes(reviewMode)
+  $('period').hidden = [3, 4, 6, 7, 11, 12, 13, 14, 15, 16].includes(reviewMode)
   if ($('leagueReport')) {
     $('leagueReport').value = reviewLeague
     $('leagueReport').onchange = (e) => {
@@ -495,7 +497,13 @@ $('reportBody').onclick = (e) => {
     navigateSim(e)
     return
   }
+  if (e.target.dataset.pool) {
+    poolFilter = e.target.dataset.pool
+    reviewPaint()
+    return
+  }
   if (e.target.dataset.world) {
+    reviewMode = 14
     selectedWorld = e.target.dataset.world
     reviewPaint()
     $('worldPick')?.scrollIntoView({ block: 'center' })

@@ -20,7 +20,7 @@ function match(id, at = now, p = 0.58) {
     at,
     kick,
     start: timeCN(kick).slice(0, 16),
-    version: '7.2',
+    version: '7.3',
     odds: [1.86, 3, 4],
     estimate: {
       p: [p, 0.2, 0.8 - p],
@@ -71,7 +71,7 @@ const legacy = match(1)
 delete legacy.version
 delete legacy.estimate.prior
 assert.equal(run([legacy]).length, 0)
-assert.equal(run([match(1)]).length, 0)
+assert.equal(run([{...match(1),version:'7.2'}]).length, 0)
 const missing = match(2)
 missing.odds = null
 const stale = match(3, now - 600000),

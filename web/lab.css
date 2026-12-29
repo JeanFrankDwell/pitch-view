@@ -423,3 +423,60 @@ header .muted {
 .simGrid .loss b {
   color: #a23a31;
 }
+.poolHead {
+  padding: 16px 19px;
+  background: #103d36;
+  color: #fff;
+  border-radius: 14px;
+  margin: 10px 0;
+}
+.poolHead small {
+  color: #c2ded5;
+}
+.poolHead button {
+  color: #103d36;
+  background: #baeed9;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.poolStats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: 16px;
+  gap: 12px;
+}
+.poolStats strong {
+  display: block;
+  font-size: 22px;
+  margin-top: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.poolTabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.poolTabs button {
+  font-size: 13px;
+  background: #edf4f3;
+  padding: 7px 10px;
+  border-radius: 8px;
+  color: #214f48;
+}
+.poolTabs [aria-pressed='true'] {
+  background: #116a5b;
+  color: white;
+}
+@media (max-width: 660px) {
+  .poolStats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .poolHead .flex {
+    flex-wrap: wrap;
+  }
+  .poolHead {
+    padding: 12px;
+  }
+}

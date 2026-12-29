@@ -145,7 +145,7 @@ export function fixture(e, s, now) {
   const teams = e.ids.map((id, i) => teamProfile(id, e.records?.[i], checked ? s : null, now))
   return {
     ...e,
-    version: '7.2',
+    version: '7.3',
     h: displayTeam(e.ids[0], e.h),
     a: displayTeam(e.ids[1], e.a),
     teams,

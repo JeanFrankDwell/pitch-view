@@ -1,3 +1,4 @@
+import { changes, dynamicStore, performance } from './dynamic.mjs'
 import { timeCN } from './engine.mjs'
 const day = (at) => timeCN(at).slice(0, 10)
 const best = (p) => p.indexOf(Math.max(...p))
@@ -12,56 +13,93 @@ export function simulation(db, enabled) {
   db.exec(`CREATE TABLE IF NOT EXISTS independent_simulations(
  day TEXT PRIMARY KEY,event TEXT UNIQUE NOT NULL REFERENCES independent_predictions(event),body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS independent_decisions(day TEXT PRIMARY KEY,at INTEGER,reason TEXT);`)
+  const dynamic = dynamicStore(db)
   function select(board, now) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      evaluate(board, now)
+      db.exec('COMMIT')
+    } catch (e) {
+      db.exec('ROLLBACK')
+      throw e
+    }
+  }
+  function evaluate(board, now) {
     const d = day(now)
-    if (db.prepare('SELECT 1 FROM independent_simulations WHERE day=?').get(d)) return
-    const skip = (reason) =>
-      db.prepare('INSERT OR REPLACE INTO independent_decisions VALUES(?,?,?)').run(d, now, reason)
-    if (!enabled()) return skip('模拟已暂停')
-    if (
-      !board?.success ||
-      !Number.isSafeInteger(board.at) ||
-      board.at > now ||
-      now - board.at >= 600000
-    )
-      return skip('未取得新鲜赛程')
+    if (dynamic.latest()?.at > now) return
+    const locked = db.prepare('SELECT event FROM independent_simulations WHERE day=?').get(d)
+    const active = enabled()
+    const fresh =
+      board?.success && Number.isSafeInteger(board.at) && board.at <= now && now - board.at < 600000
+    const pool = { day: d, at: now, rows: [], qualified: 0, active, fresh: !!fresh }
     const candidates = []
-    const find = db.prepare(
-      'SELECT body FROM independent_predictions WHERE event=? AND result IS NULL',
-    )
-    for (const m of board.events) {
-      const event = m.league + '-' + m.id + '-' + m.kick
+    const find = db.prepare('SELECT body,result FROM independent_predictions WHERE event=?')
+    const used = db.prepare('SELECT day FROM independent_simulations WHERE event=?')
+    for (const e of board?.events || []) {
+      const event = e.league + '-' + e.id + '-' + e.kick
       const stored = find.get(event)
-      if (!stored) continue
-      const e = JSON.parse(stored.body),
-        z = e.estimate
+      const first = stored && JSON.parse(stored.body)
+      const z = e.estimate
+      const prior = used.get(event)
+      const reasons = []
+      const ok =
+        fresh &&
+        e.version === '7.3' &&
+        Number.isSafeInteger(e.at) &&
+        e.at >= board.at &&
+        e.at <= now &&
+        now - e.at < 600000
+      const same =
+        first &&
+        first.ids?.length === 2 &&
+        e.ids?.length === 2 &&
+        first.ids.every((id, k) => id === e.ids[k])
+      if (!ok) reasons.push('缺少本轮有效快照')
+      if (!same || stored?.result)
+        reasons.push(stored?.result ? '已有赛果' : first ? '球队身份不符' : '尚无有效预测')
+      if (e.kick <= now + 900000 || e.kick > now + 86400000)
+        reasons.push('不在赛前 15 分钟至 24 小时窗口')
+      if (!z?.standings) reasons.push('赛季样本不足')
+      if (!z?.form) reasons.push('近期比分不足')
       if (
-        e.version !== '7.2' ||
-        day(e.at) !== d ||
-        e.at > now ||
-        now - e.at >= 600000 ||
-        e.kick <= now + 15 * 60000 ||
-        e.kick > now + 86400000
-      )
-        continue
-      if (
-        !z?.form ||
-        !z.standings ||
-        !valid(z.p) ||
-        !valid(z.prior) ||
-        !valid(z.market) ||
+        !valid(z?.market) ||
         e.odds?.length !== 3 ||
         !e.odds.every((x) => Number.isFinite(x) && x > 1)
       )
-        continue
-      const i = best(z.p)
-      if (z.p[i] < 0.45) continue
+        reasons.push('三项赔率不全')
+      const i = valid(z?.p) ? best(z.p) : null
+      if (i === null || !valid(z?.prior)) reasons.push('球队模型数据不足')
+      else if (z.p[i] < 0.45) reasons.push('首选概率低于 45%')
+      if (prior && prior.day !== d) reasons.push('此前已模拟')
+      const row = {
+        event,
+        id: e.id,
+        h: e.h,
+        a: e.a,
+        league: e.league,
+        start: e.start,
+        p: z?.p,
+        firstP: first?.estimate.p,
+        odds: e.odds,
+        firstOdds: first?.odds,
+        reasons,
+        locked: prior?.day === d,
+        firstAt: first?.at,
+      }
+      pool.rows.push(row)
+      if (same && ok && !stored.result && i !== null && e.kick > now) {
+        dynamic.record(event, e, now, board.at)
+        Object.assign(row, changes(first, e))
+      }
+      if (reasons.length) continue
       candidates.push({
         event,
-        at: now,
-        first: e.at,
         day: d,
         stake: 2,
+        at: now,
+        first: first.at,
+        snapshot: e.at,
+        version: '7.3',
         h: e.h,
         a: e.a,
         league: e.league,
@@ -78,14 +116,29 @@ export function simulation(db, enabled) {
     candidates.sort(
       (a, b) => b.p[b.i] - a.p[a.i] || a.kick - b.kick || a.event.localeCompare(b.event),
     )
+    pool.qualified = candidates.length
     const t = candidates[0]
-    if (!t) return skip(board.events.length ? '没有符合全部条件的新预测' : '暂无未来 24 小时赛事')
-    t.count = candidates.length
-    db.prepare('INSERT OR IGNORE INTO independent_simulations VALUES(?,?,?)').run(
-      d,
-      t.event,
-      JSON.stringify(t),
-    )
+    if (!locked && active && t) {
+      t.count = candidates.length
+      db.prepare('INSERT INTO independent_simulations VALUES(?,?,?)').run(
+        d,
+        t.event,
+        JSON.stringify(t),
+      )
+      pool.rows.find((x) => x.event === t.event).locked = true
+    }
+    pool.locked = !!locked || !!(active && t)
+    if (!pool.locked) {
+      const reason = !active
+        ? '模拟已暂停'
+        : !fresh
+          ? '未取得新鲜赛程'
+          : pool.rows.length
+            ? '本轮未达标，后续同步继续评估'
+            : '暂无未来 24 小时赛事'
+      db.prepare('INSERT OR REPLACE INTO independent_decisions VALUES(?,?,?)').run(d, now, reason)
+    }
+    dynamic.save(pool)
   }
   function report() {
     const tickets = db
@@ -107,7 +160,7 @@ export function simulation(db, enabled) {
         'SELECT d.* FROM independent_decisions d LEFT JOIN independent_simulations s USING(day) WHERE s.event IS NULL',
       )
       .all()
-    return { tickets, decisions }
+    return { tickets, decisions, pool: dynamic.latest(), performance: performance(db) }
   }
   return { select, report }
 }

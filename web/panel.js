@@ -346,18 +346,24 @@ function paint() {
 
   let t = bookState.book?.[today()]
   $('daily').innerHTML =
-    '<div class="flex"><h2>每日模拟组合</h2><small>' +
+    dynamicHome(bookState.independent) +
+    simSummary(bookState.independent) +
+    '<div class="flex"><h2>体彩模拟组合</h2><small>' +
     today() +
     '</small><button class="end refresh" id="goCal">体彩盈亏日历　›</button></div>' +
     salesSummary(bookState.monitor) +
     monitorBadge(bookState.monitor) +
     sourceOverview(bookState.monitor) +
-    simSummary(bookState.independent) +
     screenSummary(bookState.screening) +
     ticket(t) +
     '<div class="warn">' +
     esc(bookState.warning) +
     '</div>'
+  if ($('poolOpen'))
+    $('poolOpen').onclick = () => {
+      poolFilter = 'all'
+      showMode(16)
+    }
   if ($('simOpen'))
     $('simOpen').onclick = () => {
       simDate = today()
@@ -486,7 +492,7 @@ async function loadBook() {
       reviewData.monitor = bookState.monitor
       reviewData.independent = bookState.independent
     }
-    if (!$('review').hidden && [4, 6, 11, 12, 13, 14, 15].includes(reviewMode)) reviewPaint()
+    if (!$('review').hidden && [4, 6, 11, 12, 13, 14, 15, 16].includes(reviewMode)) reviewPaint()
     clearTimeout(window.nextBook)
     if (bookState.working || bookState.monitor?.independent?.busy)
       window.nextBook = setTimeout(() => sync(), 4000)

@@ -1,6 +1,6 @@
-# 球场视野 7.2 · Muse 交接说明
+# 球场视野 7.3 · Muse 交接说明
 
-从 6.6、7.0 或 7.1 升级或遇到 HTTP 567 时请先阅读 [数据源和升级指南](SOURCES.md)。
+从 6.6、7.0、7.1 或 7.2 升级或遇到 HTTP 567 时请先阅读 [数据源和升级指南](SOURCES.md)。
 
 ## 启动和测试
 
@@ -12,6 +12,7 @@
     node tests/providers.mjs
     node tests/independent.mjs
     node tests/simulation.mjs
+    node tests/dynamic.mjs
     node --env-file-if-exists=.env start.mjs
 
 打开 http://127.0.0.1:4188/ 。保持进程运行即可自动同步。另开终端在同一目录运行 node --env-file-if-exists=.env health.mjs 检查服务，另看 checked、warning 和页面数据时间确认外部数据是否更新。web 里是页面模板，每次修改后重新构建并重启。dist 是生成物。

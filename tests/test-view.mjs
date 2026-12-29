@@ -30,7 +30,7 @@ if(!emptyDay('2000-01-01',0).includes('暂停新增'))throw Error('skip history'
 const state={now:Date.now(),good:false,alerts:['赛程接口失败'],rows:[],failures:{schedule:true},quality:{n:0,alerts:[]}}
 if(!monitorView(state).includes('还需 60 场')||!monitorBadge(state).includes('赛程接口失败'))throw Error('monitor')
 reviewData=dashboard;bookState={book:{},books:dashboard.books,labels:dashboard.labels}
-for(reviewMode=0;reviewMode<=15;reviewMode++){reviewPaint();console.log(reviewMode,$('reportBody').innerHTML.length)}
+for(reviewMode=0;reviewMode<=16;reviewMode++){reviewPaint();console.log(reviewMode,$('reportBody').innerHTML.length)}
 const point={at:1000,p:[.6,.2,.2],od:[2,3,4],xi:[true,false],notes:[]}
 const fixture={id:1,h:'Home',a:'Away',start:'2026-12-31 00:30',kick:10000000,ft:'2:0',i:0,points:[point,point,point,{...point,p:[.1,.2,.7]}]}
 timeGame=1;const sampleTiming=timingView({now:20000000,minutes:[120,60,30,15],games:[fixture,{...fixture,id:2,points:[point,null,null,null]}]},()=>true)

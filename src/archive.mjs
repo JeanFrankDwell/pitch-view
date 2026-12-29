@@ -73,7 +73,7 @@ export function archive(file = path.join(settings.data, 'pitch.sqlite')) {
       today,
       JSON.stringify({
         ...r,
-        version: '7.2',
+        version: '7.3',
         base: r.scores[0].brier,
         candidate: r.scores[5].brier,
         active: r.enabled ? 0.25 : 0,
@@ -180,7 +180,7 @@ export function archive(file = path.join(settings.data, 'pitch.sqlite')) {
         m.rating = rating.features(m)
         let u = predict(m),
           v = {
-            version: '7.2',
+            version: '7.3',
             models: m.rating.lab?.probs,
             feedAt: feed.at,
             source: feed.source,
