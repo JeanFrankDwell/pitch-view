@@ -835,7 +835,6 @@ function sourceOverview(s) {
       : s.activeSource === 'official'
         ? '中国体彩'
         : '暂无有效体彩赛程'
-  const board = s.reference
   const failed = s.providers.checks.find((x) => x.kind === 'schedule' && !x.ok)
   const title =
     '<div class="feedstate"><b>赛程与赔率 · ' +
@@ -846,33 +845,15 @@ function sourceOverview(s) {
       : '') +
     (s.good ? '采集于 ' + timeCN(s.oddsAt) : s.working ? '正在同步' : '暂停新增模拟组合') +
     '</small></div>'
-  if (s.good || !board) return title
-  const rows = board.events.filter((x) => x.start > timeCN(Date.now()).slice(0, 16))
-  const empty = !board.success
-    ? '参考接口也未成功，请查看数据监控。'
-    : '已读取的联赛中暂无未来 24 小时赛事。'
+  const link = '<button class="refresh" id="worldOpen">ESPN 独立预测与复盘 ›</button>'
   return (
     title +
-    '<section class="refBoard"><h3>ESPN 参考赛程 · 未来 24 小时</h3><p>非体彩销售清单。参考赔率不用于预测、模拟锁单或结算。采集于 ' +
-    timeCN(board.at) +
-    '，成功读取 ' +
-    board.success +
-    ' / ' +
-    board.total +
-    ' 个联赛日期。</p>' +
-    (rows.length
-      ? tabulate(
-          ['北京时间', '联赛', '主队', '客队', '参考赔率 · 胜 / 平 / 负'],
-          rows.map((x) => [
-            esc(x.start.slice(5)),
-            esc(x.league),
-            esc(x.h),
-            esc(x.a),
-            x.odds ? x.odds.map((n) => n.toFixed(2)).join(' / ') : '暂无',
-          ]),
-        )
-      : '<p>' + empty + '</p>') +
-    '</section>'
+    link +
+    (s.good
+      ? ''
+      : '<section class="refBoard" id="worldHome">' +
+        worldPanel(s.independent, true) +
+        '</section>')
   )
 }
 function sourceChecks(s) {
@@ -892,10 +873,10 @@ function sourceChecks(s) {
     }),
   )
   return (
-    '<h3>7.0 数据源状态</h3><p class="muted">按接口分别切换，表中显示最近一次请求。冷却结束后在下一次同步时重试。备用源须由服务端配置。</p>' +
+    '<h3>7.1 数据源状态</h3><p class="muted">按接口分别切换，表中显示最近一次请求。冷却结束后在下一次同步时重试。备用源须由服务端配置。</p>' +
     tabulate(['来源', '接口', '最近结果', '检查时间', '暂停至'], rows) +
     (s.reference
-      ? '<p>ESPN 仅供参考 · 成功读取 ' +
+      ? '<p>ESPN 独立模式 · 成功读取 ' +
         s.reference.success +
         ' / ' +
         s.reference.total +
@@ -904,4 +885,208 @@ function sourceChecks(s) {
         ' 场。</p>'
       : '')
   )
+}
+let selectedWorld = ''
+function worldChance(p) {
+  return p
+    .map(
+      (v, i) =>
+        '<span class="' +
+        (i === topIndex(p) ? 'worldBest' : '') +
+        '">' +
+        labels[i] +
+        ' ' +
+        pct(v) +
+        '</span>',
+    )
+    .join(' ')
+}
+const goalLabel = (k) => (k === 7 ? '7+ 球' : k + ' 球')
+function fixtureTable(rows) {
+  return tabulate(
+    ['开球 · 北京时间', '联赛 / 对阵', '胜平负概率', '首选比分', '总进球'],
+    rows.map((e) => {
+      const z = e.estimate
+      return [
+        esc(e.start.slice(5)),
+        esc(e.league) +
+          '<br><button class="flat picked" data-world="' +
+          Number(e.id) +
+          '">' +
+          esc(e.h) +
+          ' vs ' +
+          esc(e.a) +
+          '</button>',
+        z ? worldChance(z.p) : '样本不足',
+        z ? z.scores[0][0] + ' · ' + pct(z.scores[0][1]) : '—',
+        z ? goalLabel(topIndex(z.totals)) : '—',
+      ]
+    }),
+  )
+}
+function worldPanel(state, compact = false) {
+  const board = state?.board
+  const heading = '<h3>ESPN 独立预测 · 未来 24 小时</h3>'
+  const activity = state?.busy
+    ? '正在同步…'
+    : state?.error
+      ? 'ESPN 请求失败，等待重试'
+      : '等待首次采集'
+  if (!board || state.stale || Date.now() - board.at >= 600000)
+    return heading + '<p>' + (board && !state.error ? '数据已过期，等待刷新' : activity) + '</p>'
+  const rows = board.events.filter((e) => e.kick > Date.now())
+  const info =
+    '<p class="muted">' +
+    timeCN(board.at) +
+    ' · ' +
+    board.success +
+    ' / ' +
+    board.total +
+    ' 个联赛日期 · ' +
+    rows.length +
+    ' 场　' +
+    (state.unavailable ? '部分比赛摘要未取得。' : '') +
+    '仅做预测复盘，不计入体彩模拟账本。</p>'
+  if (!rows.length) return heading + info + '<p>已读取的联赛暂无未来 24 小时比赛。</p>'
+  if (compact) return heading + info + fixtureTable(rows)
+  const e = rows.find((x) => x.id === selectedWorld) || rows[0]
+  const z = e.estimate
+  const select =
+    '<select id="worldPick" aria-label="独立预测比赛">' +
+    rows
+      .map(
+        (x) =>
+          '<option value="' +
+          Number(x.id) +
+          '" ' +
+          (x === e ? 'selected' : '') +
+          '>' +
+          esc(x.start.slice(5) + ' · ' + x.h + ' vs ' + x.a) +
+          '</option>',
+      )
+      .join('') +
+    '</select>'
+  const detail = e.teams
+    .map((t, j) => {
+      const recent = t.recent.map(([x, y]) => x + ':' + y).join('　') || '暂无记录'
+      const injuries = t.injuries?.map((x) => esc(x.name) + ' · ' + esc(x.status)).join('、')
+      return (
+        '<article><b>' +
+        esc(j ? e.a : e.h) +
+        '</b> <small>' +
+        (j ? '客队' : '主队') +
+        '</small><p>排名 ' +
+        (t.rank == null ? '—' : esc(t.rank)) +
+        '　场均积分 ' +
+        (t.ppg == null ? '—' : t.ppg.toFixed(2)) +
+        '　已赛 ' +
+        t.played +
+        '</p><p>近期比分（本队在前）<br>' +
+        recent +
+        '</p><p>首发 · ' +
+        (t.xi ? t.xi.map(esc).join('、') : '未取得完整名单') +
+        '</p><p>伤停 · ' +
+        (injuries || (t.injuries ? '暂无记录' : '未提供')) +
+        '</p></article>'
+      )
+    })
+    .join('')
+  const forecast = z
+    ? '<div class="worldOdds">' +
+      worldChance(z.p) +
+      '</div><p>比分前三　' +
+      z.scores.map(([score, p]) => score + ' · ' + pct(p)).join('　') +
+      '</p>' +
+      tabulate(
+        z.totals.map((_, i) => goalLabel(i)),
+        [z.totals.map(pct)],
+      ) +
+      '<p>使用信息　' +
+      [
+        z.standings ? '赛季积分' : '',
+        z.form ? '近期进失球' : '',
+        z.market ? '参考赔率权重 ' + pct(z.weight) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ') +
+      '</p>'
+    : '<p>资料不足，本场暂不预测。</p>'
+  const first = e.first
+    ? '<p class="muted">首次存档 ' +
+      timeCN(e.first.at) +
+      '　' +
+      worldChance(e.first.p) +
+      '　比分 ' +
+      e.first.score +
+      '　' +
+      goalLabel(e.first.goals) +
+      '</p>'
+    : ''
+  return (
+    heading +
+    info +
+    select +
+    forecast +
+    first +
+    '<p>参考赔率（胜 / 平 / 负）　' +
+    (e.odds ? e.odds.map((n) => n.toFixed(2)).join(' / ') : '暂无') +
+    '</p><div class="worldSides">' +
+    detail +
+    '</div><p class="muted">以泊松比分分布为基础，按可用的去水赔率调整。首发与伤停仅展示，未纳入概率。空名单不代表无人受伤。模型权重尚未经长期验证。</p>' +
+    fixtureTable(rows)
+  )
+}
+function worldHistory(r) {
+  if (!r) return ''
+  return (
+    '<h3>独立复盘 · 首次赛前记录</h3>' +
+    metric([
+      ['已核验', r.n + ' 场'],
+      ['胜平负命中', rate(r.hit, r.n)],
+      ['首选比分命中', rate(r.exact, r.n)],
+      ['总进球命中', rate(r.total, r.n)],
+    ]) +
+    '<p>待核验 ' +
+    r.pending +
+    ' 场　排除 ' +
+    r.void +
+    ' 场　布里尔分数 ' +
+    (r.n ? r.brier.toFixed(4) : '—') +
+    '</p>' +
+    (r.waiting?.length
+      ? '<details><summary>查看待核验记录（最近 100 场）</summary>' +
+        tabulate(
+          ['开球', '对阵', '首次记录', '原倾向', '首选比分', '总进球'],
+          r.waiting.map((x) => [
+            x.start,
+            esc(x.h) + ' vs ' + esc(x.a),
+            timeCN(x.at),
+            labels[topIndex(x.p)],
+            x.score,
+            goalLabel(x.goals),
+          ]),
+        ) +
+        '</details>'
+      : '') +
+    '<p class="muted">统计全部有效完赛，明细展示最近 100 场。总进球 7 球及以上合并，改期、取消不计命中率。</p>' +
+    (r.n
+      ? tabulate(
+          ['开球', '对阵', '首次记录', '原倾向', '首选比分', '总进球', '实际', '胜平负'],
+          r.recent.map((x) => [
+            x.start,
+            esc(x.h) + ' vs ' + esc(x.a),
+            timeCN(x.at),
+            labels[topIndex(x.p)],
+            x.score,
+            goalLabel(x.goals),
+            x.ft,
+            x.hit ? '命中' : '未中',
+          ]),
+        )
+      : '<p>等待首批有效完赛。</p>')
+  )
+}
+function openWorld(e) {
+  selectedWorld = e.target.dataset.world || ''
+  showMode(14)
 }

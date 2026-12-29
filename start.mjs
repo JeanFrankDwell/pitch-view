@@ -1,4 +1,5 @@
-import { createSources, referenceBoard } from './src/providers.mjs'
+import { independentService } from './src/independent.mjs'
+import { createSources } from './src/providers.mjs'
 import { monitor, usable, drift } from './src/monitor.mjs'
 import { contextFor, loadContexts } from './src/context.mjs'
 import { refreshSquads } from './src/squad.mjs'
@@ -12,8 +13,8 @@ const local = ['127.0.0.1', 'localhost', '::1'].includes(settings.host)
 if (!local && settings.token.length < 24)
   throw Error('Set VIEW_TOKEN (24+ characters) before network access')
 const sources = createSources()
-let reference = null
 const store = archive()
+const world = independentService(store.independent)
 const port = settings.port
 const failures = { schedule: false, results: false }
 let quality = drift(store.dashboard().reviews)
@@ -22,7 +23,8 @@ function health() {
   return {
     ...state,
     providers: sources.status(),
-    reference,
+    reference: world.status().board,
+    independent: world.status(),
     activeSource: state.good ? feed.source : null,
     events: store.events(),
     quality,
@@ -90,7 +92,6 @@ async function update() {
         .sort((a, b) => b.matchDate.localeCompare(a.matchDate))
     if (failures.schedule) {
       warning += '体彩赛程未更新，暂停新增模拟组合。'
-      if (!process.argv.includes('--once')) reference = await referenceBoard()
     } else {
       const next = raw.value
       for (let m of next.rows) m.form = [form(m.hid), form(m.aid)]
@@ -98,7 +99,7 @@ async function update() {
       if (usable(next, Date.now())) {
         store.capture(next, Date.now())
         feed = next
-        reference = null
+
         if (!process.argv.includes('--once')) void loadContexts(feed.rows)
       } else {
         failures.schedule = true
@@ -136,7 +137,7 @@ if (process.argv.includes('--once')) {
   const existing = await fetch('http://127.0.0.1:' + port + '/api/book', {
     signal: AbortSignal.timeout(4000),
   }).catch(() => null)
-  if (!existing?.ok && existing?.status !== 401) await update()
+  if (!existing?.ok && existing?.status !== 401) await Promise.all([update(), world.update()])
 } else
   http
     .createServer(async (req, res) => {
@@ -170,7 +171,8 @@ if (process.argv.includes('--once')) {
           res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
           return res.end(
             JSON.stringify({
-              version: '7.0',
+              version: '7.1',
+              independentBusy: world.status().busy,
               source: usable(feed, Date.now()) && !failures.schedule ? feed.source : null,
               working,
               last,
@@ -181,7 +183,12 @@ if (process.argv.includes('--once')) {
             }),
           )
         }
+        if (path === '/api/independent') {
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+          return res.end(JSON.stringify({ ...world.status(), report: world.report() }))
+        }
         if (path === '/api/sources') {
+          const reference = world.status().board
           res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
           return res.end(
             JSON.stringify({
@@ -219,7 +226,13 @@ if (process.argv.includes('--once')) {
         }
         if (path === '/api/review') {
           res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-          return res.end(JSON.stringify({ ...store.dashboard(), monitor: health() }))
+          return res.end(
+            JSON.stringify({
+              ...store.dashboard(),
+              monitor: health(),
+              independent: world.report(),
+            }),
+          )
         }
         if (path === '/api/matches' || path === '/api/book') {
           if (Date.now() - last > settings.interval * 60000) void update()
@@ -229,6 +242,7 @@ if (process.argv.includes('--once')) {
               path === '/api/book'
                 ? {
                     monitor: health(),
+                    independent: world.report(),
                     skips: store.skipHistory(),
                     screening: store.screening(),
                     book: store.books()[0],
@@ -256,5 +270,7 @@ if (process.argv.includes('--once')) {
     .listen(port, settings.host, () => {
       console.log('http://127.0.0.1:' + port)
       void update()
+      void world.update()
+      setInterval(() => world.update(), settings.interval * 60000)
       setInterval(update, settings.interval * 60000)
     })

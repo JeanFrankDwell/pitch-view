@@ -357,6 +357,11 @@ function paint() {
     '<div class="warn">' +
     esc(bookState.warning) +
     '</div>'
+  if ($('worldOpen')) $('worldOpen').onclick = openWorld
+  if ($('worldHome'))
+    $('worldHome').onclick = (e) => {
+      if (e.target.dataset.world) openWorld(e)
+    }
   if ($('saleOpen')) $('saleOpen').onclick = () => showMode(13)
   if ($('healthOpen')) $('healthOpen').onclick = () => showMode(12)
   if ($('screenOpen')) $('screenOpen').onclick = () => showMode(11)
@@ -473,10 +478,12 @@ async function loadBook() {
     if (reviewData) {
       reviewData.screening = bookState.screening
       reviewData.monitor = bookState.monitor
+      reviewData.independent = bookState.independent
     }
-    if (!$('review').hidden && [4, 6, 11, 12, 13].includes(reviewMode)) reviewPaint()
+    if (!$('review').hidden && [4, 6, 11, 12, 13, 14].includes(reviewMode)) reviewPaint()
     clearTimeout(window.nextBook)
-    if (bookState.working) window.nextBook = setTimeout(() => sync(), 4000)
+    if (bookState.working || bookState.monitor?.independent?.busy)
+      window.nextBook = setTimeout(() => sync(), 4000)
   } catch {
     $('daily').textContent = '本机账本连接失败，请检查启动窗口。'
   }

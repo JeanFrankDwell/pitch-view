@@ -228,9 +228,24 @@ export async function referenceBoard(now = Date.now(), request = globalThis.fetc
           const team = (side) => c.competitors.find((x) => x.homeAway === side)?.team?.displayName
           const h = team('home'),
             a = team('away')
-          if (!h || !a || h === a) continue
+          if (
+            typeof h !== 'string' ||
+            typeof a !== 'string' ||
+            !h ||
+            !a ||
+            h === a ||
+            c.timeValid === false
+          )
+            continue
           const market = externalMarkets(c)
+          const sides = ['home', 'away'].map((side) =>
+            c.competitors.find((x) => x.homeAway === side),
+          )
           events.set(String(e.id), {
+            id: String(e.id),
+            kick: at,
+            ids: sides.map((x) => String(x.team?.id ?? x.id ?? '')),
+            records: sides.map((x) => x.records?.find((r) => r.type === 'total')?.summary ?? null),
             league,
             h,
             a,

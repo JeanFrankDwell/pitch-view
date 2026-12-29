@@ -314,3 +314,50 @@ header .muted {
   padding: 10px;
   border-bottom: 1px solid #d3e9e1;
 }
+.worldSides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.worldSides article {
+  padding: 16px;
+  border: 1px solid #c6ded9;
+  background: #f5fbf9;
+  border-radius: 12px;
+  line-height: 1.65;
+  font-size: 14px;
+}
+.worldSides b {
+  font-size: 17px;
+}
+.worldBest {
+  color: #087461;
+  font-weight: 700;
+}
+.worldOdds {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 17px;
+  padding: 16px 0 0;
+}
+#worldPick {
+  padding: 10px;
+  max-width: 100%;
+  border: 1px solid #c6ded9;
+  border-radius: 8px;
+  font-size: 15px;
+}
+.refBoard .flat {
+  white-space: normal;
+  min-width: 135px;
+}
+@media (max-width: 700px) {
+  .worldSides {
+    grid-template-columns: 1fr;
+  }
+  .worldOdds {
+    font-size: 14px;
+    gap: 8px;
+  }
+}

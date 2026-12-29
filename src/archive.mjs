@@ -1,3 +1,4 @@
+import { independentStore } from './independent.mjs'
 import { usable } from './monitor.mjs'
 import { assess, limits, defaults } from './risk.mjs'
 import { timingReport } from './timing.mjs'
@@ -72,7 +73,7 @@ export function archive(file = path.join(settings.data, 'pitch.sqlite')) {
       today,
       JSON.stringify({
         ...r,
-        version: '7.0',
+        version: '7.1',
         base: r.scores[0].brier,
         candidate: r.scores[5].brier,
         active: r.enabled ? 0.25 : 0,
@@ -179,7 +180,7 @@ export function archive(file = path.join(settings.data, 'pitch.sqlite')) {
         m.rating = rating.features(m)
         let u = predict(m),
           v = {
-            version: '7.0',
+            version: '7.1',
             models: m.rating.lab?.probs,
             feedAt: feed.at,
             source: feed.source,
@@ -294,6 +295,7 @@ export function archive(file = path.join(settings.data, 'pitch.sqlite')) {
     }
   }
   return {
+    independent: independentStore(db),
     events,
     skipHistory,
     screening,
