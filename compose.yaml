@@ -5,6 +5,9 @@ services:
     environment:
       VIEW_TOKEN: ${VIEW_TOKEN:?Set VIEW_TOKEN in .env}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      FEED_MODE: ${FEED_MODE:-auto}
+      FEED_URL: ${FEED_URL:-}
+      FEED_TOKEN: ${FEED_TOKEN:-}
       SYNC_MINUTES: ${SYNC_MINUTES:-5}
     ports:
       - "127.0.0.1:${PORT:-4188}:4188"

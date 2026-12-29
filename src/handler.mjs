@@ -65,6 +65,7 @@ function parse(raw) {
   }
 }
 let cache
+export {parse,endpoint}
 export default {
   async fetch(req) {
     if (new URL(req.url).pathname === '/api/matches') {

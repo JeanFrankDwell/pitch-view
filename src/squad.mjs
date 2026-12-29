@@ -1,6 +1,6 @@
 import { timeCN } from './engine.mjs'
 const memory = new Map()
-async function query(id, line, ttl) {
+async function query(sources, id, line, ttl) {
   if (!Number.isSafeInteger(+id) || +id <= 0) return null
   const key = (line ? 'line' : 'inj') + id,
     old = memory.get(key)
@@ -8,17 +8,7 @@ async function query(id, line, ttl) {
   if (old?.pending) return old.pending
   const pending = (async () => {
     try {
-      const path = line
-        ? 'matchlive/getPlayerStatisV1.qry?gmMatchId='
-        : 'getInjurySuspensionV1.qry?sportteryMatchId='
-      const r = await fetch('https://webapi.sporttery.cn/gateway/uniform/football/' + path + id, {
-        signal: AbortSignal.timeout(7000),
-      })
-      if (!r.ok) throw Error()
-      let d = await r.json()
-      if (!d.success) throw Error()
-      if (!d.value) return null
-      let entry = { at: Date.now(), value: d.value }
+      const entry = await sources.squad(id, line)
       memory.set(key, entry)
       return entry
     } catch {
@@ -85,7 +75,7 @@ export function analyze(info, xi, prev) {
     p.marginal = Math.max(0, Math.min(0.065, loss) - Math.min(0.065, loss - p.weight))
   return { info: info && { ...info, list: missing }, xi, changes, loss: Math.min(0.065, loss) }
 }
-export async function refreshSquads(matches, history) {
+export async function refreshSquads(matches, history, sources) {
   const now = Date.now()
   for (let [k, v] of memory) if (now - v.at > 86400000) memory.delete(k)
   const queue = matches
@@ -98,8 +88,8 @@ export async function refreshSquads(matches, history) {
     while (queue.length) {
       let m = queue.shift(),
         mins = (Date.parse(m.start.replace(' ', 'T') + ':00+08:00') - now) / 60000
-      let injury = await query(m.id, false, mins < 120 ? 290000 : 1800000)
-      let live = await query(m.id, true, mins < 120 ? 230000 : 3600000)
+      let injury = await query(sources, m.id, false, mins < 120 ? 290000 : 1800000)
+      let live = await query(sources, m.id, true, mins < 120 ? 230000 : 3600000)
       let sides = []
       for (let [side, team] of [
         ['home', m.hid],
@@ -113,7 +103,7 @@ export async function refreshSquads(matches, history) {
           )
           if (last)
             prev = lineup(
-              await query(last.matchId, true, 86400000),
+              await query(sources, last.matchId, true, 86400000),
               last.matchId,
               last.homeTeamId == team ? 'home' : 'away',
               team,
@@ -129,6 +119,8 @@ export async function refreshSquads(matches, history) {
       m.squad = {
         sides,
         shift,
+        injSource: injury?.source,
+        lineSource: live?.source,
         injError: !!injury?.failed,
         lineError: !!live?.failed,
         at: Date.now(),

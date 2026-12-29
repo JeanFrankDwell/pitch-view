@@ -717,6 +717,7 @@ function monitorView(s) {
       ['伤停资料不全', count((x) => x.inj < 2) + ' 场'],
       ['45 分钟内缺首发', count((x) => x.close && x.xi < 2) + ' 场'],
     ]) +
+    sourceChecks(s) +
     tabulate(['来源', '状态', '最近成功时间 / 请求异常'], sources) +
     '<h3>赛前预测表现 · 胜平负</h3><p>已有 ' +
     q.n +
@@ -824,5 +825,83 @@ function salesView(s) {
         )
       : '<p>暂无记录。</p>') +
     '<details><summary>资格判断依据</summary><p>仅当 poolStatus 为 Selling 且 allUp 或 single 对应值为 1 时开放该项。bettingAllup 和 bettingSingle 不单独作为依据。字段缺失、重复或冲突时不推定开放。单关策略只使用胜平负。这里只显示数据源标记，实际销售以体彩为准。</p></details>'
+  )
+}
+function sourceOverview(s) {
+  if (!s?.providers) return ''
+  const label =
+    s.activeSource === 'licensed'
+      ? '授权数据源'
+      : s.activeSource === 'official'
+        ? '中国体彩'
+        : '暂无有效体彩赛程'
+  const board = s.reference
+  const failed = s.providers.checks.find((x) => x.kind === 'schedule' && !x.ok)
+  const title =
+    '<div class="feedstate"><b>赛程与赔率 · ' +
+    label +
+    '</b><small>' +
+    (failed
+      ? (failed.source === 'official' ? '体彩' : '授权源') + ' · ' + esc(failed.error) + '　'
+      : '') +
+    (s.good ? '采集于 ' + timeCN(s.oddsAt) : s.working ? '正在同步' : '暂停新增模拟组合') +
+    '</small></div>'
+  if (s.good || !board) return title
+  const rows = board.events.filter((x) => x.start > timeCN(Date.now()).slice(0, 16))
+  const empty = !board.success
+    ? '参考接口也未成功，请查看数据监控。'
+    : '已读取的联赛中暂无未来 24 小时赛事。'
+  return (
+    title +
+    '<section class="refBoard"><h3>ESPN 参考赛程 · 未来 24 小时</h3><p>非体彩销售清单。参考赔率不用于预测、模拟锁单或结算。采集于 ' +
+    timeCN(board.at) +
+    '，成功读取 ' +
+    board.success +
+    ' / ' +
+    board.total +
+    ' 个联赛日期。</p>' +
+    (rows.length
+      ? tabulate(
+          ['北京时间', '联赛', '主队', '客队', '参考赔率 · 胜 / 平 / 负'],
+          rows.map((x) => [
+            esc(x.start.slice(5)),
+            esc(x.league),
+            esc(x.h),
+            esc(x.a),
+            x.odds ? x.odds.map((n) => n.toFixed(2)).join(' / ') : '暂无',
+          ]),
+        )
+      : '<p>' + empty + '</p>') +
+    '</section>'
+  )
+}
+function sourceChecks(s) {
+  const providers = s.providers
+  if (!providers) return ''
+  const kinds = { schedule: '赛程与赔率', results: '赛果', injuries: '伤停', lineups: '首发' }
+  const rows = providers.order.flatMap((source) =>
+    Object.entries(kinds).map(([key, name]) => {
+      const x = providers.checks.find((item) => item.kind === key && item.source === source)
+      return [
+        source === 'official' ? '中国体彩' : '授权数据源',
+        name,
+        !x ? '尚未请求' : x.ok ? '正常' : esc(x.error),
+        x ? timeCN(x.at) : '—',
+        x?.retryAt > s.now ? timeCN(x.retryAt) : '—',
+      ]
+    }),
+  )
+  return (
+    '<h3>7.0 数据源状态</h3><p class="muted">按接口分别切换，表中显示最近一次请求。冷却结束后在下一次同步时重试。备用源须由服务端配置。</p>' +
+    tabulate(['来源', '接口', '最近结果', '检查时间', '暂停至'], rows) +
+    (s.reference
+      ? '<p>ESPN 仅供参考 · 成功读取 ' +
+        s.reference.success +
+        ' / ' +
+        s.reference.total +
+        ' 个联赛日期，赛事 ' +
+        s.reference.events.length +
+        ' 场。</p>'
+      : '')
   )
 }

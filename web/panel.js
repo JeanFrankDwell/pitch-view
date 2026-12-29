@@ -324,6 +324,7 @@ function ticket(t, day = today(), i = 0) {
     '<div class="muted">组合概率估计 ' +
     pct(t.chance) +
     '</div></article></div><small>' +
+    (t.source === 'licensed' ? '授权源 · ' : t.source === 'official' ? '体彩 · ' : '') +
     (t.preview ? '等服务确认过关资格后锁定　·　' : timeCN(t.at) + ' 锁定　·　') +
     (t.preview
       ? '候选随指数更新'
@@ -350,6 +351,7 @@ function paint() {
     '</small><button class="end refresh" id="goCal">盈亏日历　›</button></div>' +
     salesSummary(bookState.monitor) +
     monitorBadge(bookState.monitor) +
+    sourceOverview(bookState.monitor) +
     screenSummary(bookState.screening) +
     ticket(t) +
     '<div class="warn">' +

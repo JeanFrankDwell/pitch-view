@@ -20,6 +20,9 @@ if(!emptyDay(today(),0).includes('开放过关')||!emptyDay(today(),1).includes(
 data=seed;offline=true
 const salesState={good:true,rows:[{day:today(),start:'2026-12-31 23:45',h:'主',a:'客',pass:['HAD'],single:[],sales:{HAD:{status:'Selling',pass:1,single:0},TTG:{status:'Selling',pass:0,single:0}}}]}
 if(!salesView(salesState).includes('当前未开放')||!salesSummary(salesState).includes('1 / 1'))throw Error('sales')
+const fallbackState={providers:{order:['official'],checks:[{kind:'schedule',source:'official',error:'HTTP 567',at:Date.now()}]},reference:{success:1,total:16,at:Date.now(),events:[{h:'<test>',a:'Away',start:'2099-01-01 18:00',league:'League',odds:null}]}}
+const boardHtml=sourceOverview(fallbackState)
+if(!boardHtml.includes('ESPN')||!boardHtml.includes('HTTP 567')||boardHtml.includes('<test>')||!sourceChecks(fallbackState).includes('HTTP 567'))throw Error('reference screen')
 const snap={day:today(),at:Date.now(),decisions:[{floor:.3,reason:'今日模拟额度已用完'}],used:4,policy:{daily:4,perMatch:1},matches:[]}
 if(!screeningView(snap,['模拟']).includes('今日模拟额度已用完')||!screenSummary(snap).includes('¥4 / 4'))throw Error('risk summary')
 bookState.skips={'2000-01-01':{at:Date.now(),decisions:['暂停新增']}}

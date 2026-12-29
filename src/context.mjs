@@ -1,4 +1,4 @@
-const leagueMap = {
+export const leagueMap = {
   英超: 'eng.1',
   英冠: 'eng.2',
   英甲: 'eng.3',
@@ -190,13 +190,17 @@ async function weather(m) {
 export async function contextFor(m) {
   const api = 'https://webapi.sporttery.cn/gateway/'
   const [nw, tb, wx] = await Promise.all([
-    request(
-      api +
-        'info/getInfoListByMatchV2.inf?siteId=6&sportType=1&isSearchRelated=1&termLimits=6&channelId=20002,20003&sportteryMatchId=' +
-        m.id,
-      900000,
-    ),
-    request(api + 'uniform/football/getMatchTablesV2.qry?gmMatchId=' + m.id),
+    process.env.FEED_MODE === 'licensed'
+      ? null
+      : request(
+          api +
+            'info/getInfoListByMatchV2.inf?siteId=6&sportType=1&isSearchRelated=1&termLimits=6&channelId=20002,20003&sportteryMatchId=' +
+            m.id,
+          900000,
+        ),
+    process.env.FEED_MODE === 'licensed'
+      ? null
+      : request(api + 'uniform/football/getMatchTablesV2.qry?gmMatchId=' + m.id),
     weather(m).catch(() => null),
   ])
   let v = tb?.body?.value

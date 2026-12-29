@@ -1,4 +1,8 @@
-# Pitch View · 球场视野
+# Pitch View · 球场视野 7.0
+
+**[Muse 升级步骤与多数据源配置](docs/SOURCES.md)**
+
+体彩接口异常时可切换至已配置的授权源。没有有效体彩数据时，首页单独显示 ESPN 参考赛程，暂停新增模拟组合。网页与数据源健康状态分别检查。
 
 足球赛前数据分析与模拟复盘工具。支持胜平负、让球胜平负、比分、总进球数、半全场及混合组合。系统只做模拟记账，不接入支付或真实交易。
 
@@ -19,6 +23,7 @@ Windows 可双击 `start-local.cmd`。打开 [本地网站](http://127.0.0.1:418
 node build.mjs
 node tests/check.mjs
 node tests/test-view.mjs
+node tests/providers.mjs
 ```
 
 复制 `.env.example` 为 `.env` 可修改服务端口、采集间隔和数据目录。默认仅监听本机。已有账本请保持原有 DATA_DIR，备份后再迁移。仓库不包含私人账本或本地口令。

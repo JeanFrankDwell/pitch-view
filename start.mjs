@@ -1,3 +1,4 @@
+import { createSources, referenceBoard } from './src/providers.mjs'
 import { monitor, usable, drift } from './src/monitor.mjs'
 import { contextFor, loadContexts } from './src/context.mjs'
 import { refreshSquads } from './src/squad.mjs'
@@ -5,18 +6,29 @@ import { settings } from './src/config.mjs'
 import { timingSafeEqual } from 'node:crypto'
 import http from 'node:http'
 import app from './dist/server/index.js'
-import { choose, settle, decode, timeCN } from './src/engine.mjs'
+import { decode, timeCN } from './src/engine.mjs'
 import { archive, labels } from './src/archive.mjs'
 const local = ['127.0.0.1', 'localhost', '::1'].includes(settings.host)
 if (!local && settings.token.length < 24)
   throw Error('Set VIEW_TOKEN (24+ characters) before network access')
+const sources = createSources()
+let reference = null
 const store = archive()
 const port = settings.port
 const failures = { schedule: false, results: false }
 let quality = drift(store.dashboard().reviews)
 function health() {
   const state = monitor(feed, Date.now(), checked, settings.interval, failures)
-  return { ...state, events: store.events(), quality, working, warning }
+  return {
+    ...state,
+    providers: sources.status(),
+    reference,
+    activeSource: state.good ? feed.source : null,
+    events: store.events(),
+    quality,
+    working,
+    warning,
+  }
 }
 let feed,
   working = false,
@@ -26,27 +38,7 @@ let feed,
   warning = '',
   checked = 0
 const date = (t) => timeCN(t).slice(0, 10)
-async function results(from, to) {
-  let rows = []
-  for (let page = 1; page <= 12; page++) {
-    let url =
-      'https://webapi.sporttery.cn/gateway/uniform/football/getUniformMatchResultV1.qry?matchBeginDate=' +
-      from +
-      '&matchEndDate=' +
-      to +
-      '&leagueId=&pageSize=100&pageNo=' +
-      page +
-      '&isFix=0&matchPage=1&pcOrWap=1'
-    const resp = await fetch(url, { signal: AbortSignal.timeout(18000) })
-    if (!resp.ok) throw Error('results')
-    const body = await resp.json(),
-      d = body.value
-    if (!body.success || !Array.isArray(d?.matchResult)) throw Error('results')
-    rows.push(...d.matchResult)
-    if (page >= d.pages || !d.matchResult.length) break
-  }
-  return rows
-}
+const results = sources.results
 function form(id) {
   if (!id) return []
   return history
@@ -76,10 +68,7 @@ async function update() {
       ),
     ]
     let [raw, hist] = await Promise.allSettled([
-      app.fetch(new Request('http://localhost/api/matches')).then((r) => {
-        if (!r.ok) throw Error('schedule')
-        return r.json()
-      }),
+      sources.matches(),
       now - lastHistory > 900000 || (need.length && now - lastHistory > 280000)
         ? results(from, today)
         : Promise.resolve(null),
@@ -99,14 +88,17 @@ async function update() {
         .all()
         .filter((r) => r.matchDate >= from)
         .sort((a, b) => b.matchDate.localeCompare(a.matchDate))
-    if (failures.schedule) warning += '赛程未更新，暂停新增模拟组合。'
-    else {
+    if (failures.schedule) {
+      warning += '体彩赛程未更新，暂停新增模拟组合。'
+      if (!process.argv.includes('--once')) reference = await referenceBoard()
+    } else {
       const next = raw.value
       for (let m of next.rows) m.form = [form(m.hid), form(m.aid)]
-      await refreshSquads(next.rows, history)
+      await refreshSquads(next.rows, history, sources)
       if (usable(next, Date.now())) {
         store.capture(next, Date.now())
         feed = next
+        reference = null
         if (!process.argv.includes('--once')) void loadContexts(feed.rows)
       } else {
         failures.schedule = true
@@ -115,11 +107,18 @@ async function update() {
     }
     store.grade(today)
     for (let day of need.filter((d) => d < from)) {
-      store.add(await results(day, date(Date.parse(day) + 2 * 86400000)))
-      store.grade(today)
+      try {
+        store.add(await results(day, date(Date.parse(day) + 2 * 86400000)))
+        store.grade(today)
+      } catch {
+        failures.results = true
+        warning += '历史赛果回查失败，保留待结算记录。'
+        break
+      }
     }
     if (hist.value || need.length) quality = drift(store.dashboard().reviews)
   } catch (e) {
+    failures.schedule = true
     warning = '同步或写入失败，请检查网络和账本文件。'
     console.error(e.message)
   } finally {
@@ -171,13 +170,30 @@ if (process.argv.includes('--once')) {
           res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
           return res.end(
             JSON.stringify({
-              version: '6.6',
+              version: '7.0',
+              source: usable(feed, Date.now()) && !failures.schedule ? feed.source : null,
               working,
               last,
               checked,
               warning,
               interval: settings.interval,
               rows: feed?.rows?.length || 0,
+            }),
+          )
+        }
+        if (path === '/api/sources') {
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+          return res.end(
+            JSON.stringify({
+              ...sources.status(),
+              reference: reference
+                ? {
+                    at: reference.at,
+                    success: reference.success,
+                    total: reference.total,
+                    count: reference.events.length,
+                  }
+                : null,
             }),
           )
         }

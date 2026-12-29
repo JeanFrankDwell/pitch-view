@@ -3,6 +3,7 @@ const minute = 60000
 export function usable(feed, now) {
   return (
     Array.isArray(feed?.rows) &&
+    (!feed.source || ['official', 'licensed'].includes(feed.source)) &&
     !feed.fallback &&
     Number.isFinite(feed.at) &&
     feed.at <= now &&

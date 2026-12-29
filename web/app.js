@@ -19,7 +19,7 @@ const seed = SEED_DATA,
       localStorage.setItem(k, JSON.stringify(v))
     } catch {}
   }
-let data = read('feed', seed),
+let data = read('feed', { at: 0, rows: [] }),
   prefs = read('prefs', {}),
   first = read('base', {}),
   day = today(),
@@ -91,11 +91,13 @@ function render() {
     .map(([n, t]) => '<span><b>' + n + '</b>' + t + '</span>')
     .join('')
   $('status').innerHTML = busy
-    ? '同步中国体彩中…'
+    ? '同步赛事数据中…'
     : (offline || Date.now() - data.at > 600000
         ? '<span class="warn">历史快照 · 非实时　'
-        : '<span><i class="dot"></i>体彩同步　') +
-      bj(data.at).slice(5) +
+        : '<span><i class="dot"></i>' +
+          (data.source === 'licensed' ? '授权源同步' : '体彩同步') +
+          '　') +
+      (data.at ? bj(data.at).slice(5) : '暂无快照') +
       '　</span>'
   $('all').className = fav ? '' : 'on'
   $('fav').className = fav ? 'on' : ''
